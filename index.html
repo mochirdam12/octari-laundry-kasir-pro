@@ -82,8 +82,7 @@ async function saveTx(sendWhatsApp=false){
   if(result.error)return alert(showErr(result.error));
 
   let tx=result.data;
-  alert('Transaksi tersimpan online.');
-  if(sendWhatsApp)waReceipt(tx);else printReceipt(tx);
+  if(sendWhatsApp){alert('Transaksi tersimpan online.');waReceipt(tx);}else printReceipt(tx);
   resetKasir();
   await loadAll();
 }
@@ -149,16 +148,15 @@ function printReceiptRawBT(t){
   out+=GS+'V'+'\x00';
   try{
     const bytes=btoa(unescape(encodeURIComponent(out)));
-    const intent='intent:base64,'+bytes+'#Intent;scheme=rawbt;package=com.jari.jaribtprinter;end;';
+    const intent='intent:base64,'+bytes+'#Intent;scheme=rawbt;package=ru.a402d.rawbtprinter;end;';
     window.location.href=intent;
   }catch(e){
-    alert('Tidak dapat mengirim nota ke RawBT. Pastikan JariPrint terpasang, printer default sudah tersimpan, lalu coba lagi.');
+    alert('Tidak dapat mengirim nota ke RawBT. Pastikan aplikasi RawBT terpasang dan coba lagi.');
     console.error(e);
   }
 }
 function printReceipt(t){
   if(/Android/i.test(navigator.userAgent)){
-    if(!confirm('Kirim nota '+receiptNo(t)+' ke printer EcoPrint melalui RawBT?'))return;
     printReceiptRawBT(t);
     return;
   }
