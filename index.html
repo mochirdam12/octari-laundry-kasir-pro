@@ -93,16 +93,83 @@ function paymentIsPaid(t){return Number(t.paid||0)>=Number(t.total||0)}
 function paymentStatusText(t){return paymentIsPaid(t)?'LUNAS':'BELUM LUNAS'}
 function paymentCheckboxes(t){return paymentIsPaid(t)?'☐ Belum Lunas    ☑ Lunas':'☑ Belum Lunas    ☐ Lunas'}
 function formatDateTime(d){try{return new Date(d).toLocaleString('id-ID',{dateStyle:'medium',timeStyle:'short'})}catch(e){return String(d||'-')}}
+function rawbtSafeText(value){
+  return String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'')
+    .replace(/[^\x20-\x7E\n]/g,' ').replace(/[ \t]+/g,' ').trim();
+}
+function rawbtWrap(value,width){
+  let words=rawbtSafeText(value).split(/\s+/),lines=[],line='';
+  for(const word of words){
+    if(!word)continue;
+    if(word.length>width){
+      if(line){lines.push(line);line='';}
+      for(let i=0;i<word.length;i+=width)lines.push(word.slice(i,i+width));
+      continue;
+    }
+    if((line?line.length+1:0)+word.length>width){lines.push(line);line=word;}
+    else line+=(line?' ':'')+word;
+  }
+  if(line)lines.push(line);
+  return lines.join('\n');
+}
+function printReceiptRawBT(t){
+  const ESC='\x1B',GS='\x1D',LF='\n';
+  let out=ESC+'@';
+  const center=()=>{out+=ESC+'a'+'\x01'},left=()=>{out+=ESC+'a'+'\x00'};
+  const boldOn=()=>{out+=ESC+'E'+'\x01'},boldOff=()=>{out+=ESC+'E'+'\x00'};
+  const normal=()=>{out+=GS+'!'+'\x00'};
+  const line=()=>{out+='--------------------------------\n'};
+  const money=n=>rawbtSafeText(rup(n)).replace(/\s+/g,' ');
+  const name=rawbtWrap(String(t.customer_name||'-').toUpperCase(),16);
+  center();
+  boldOn();out+='OCTARI LAUNDRY\n';boldOff();
+  out+='Solusi Tepat Bagi Yang Tak Sempat\n';
+  out+='Jl Pacar Kembang 5 No 58A\n';
+  boldOn();out+='NOTA LAUNDRY\n';boldOff();line();
+  out+='NAMA PELANGGAN\n';
+  boldOn();out+=GS+'!'+'\x11'+name+LF;normal();boldOff();
+  line();left();
+  out+='No. Nota : '+rawbtSafeText(receiptNo(t))+LF;
+  out+='Tanggal : '+rawbtSafeText(formatDateTime(t.created_at))+LF;
+  if(t.due_date)out+='Estimasi : '+rawbtSafeText(t.due_date)+LF;
+  line();
+  out+=rawbtWrap(t.service_name||'Layanan',22)+LF;
+  out+='Berat    : '+rawbtSafeText(t.kg)+' kg\n';
+  out+='Total    : '+money(t.total)+LF;
+  if(t.note)out+='Catatan  : '+rawbtWrap(t.note,22)+LF;
+  line();
+  boldOn();out+='TOTAL    : '+money(t.total)+LF;boldOff();
+  out+='Dibayar  : '+money(t.paid)+LF;
+  if(!paymentIsPaid(t))out+='Sisa     : '+money(Math.max(0,Number(t.total||0)-Number(t.paid||0)))+LF;
+  else out+='Kembalian: '+money(t.change_amount)+LF;
+  out+='Status Pembayaran\n';
+  out+=(paymentIsPaid(t)?'[ ] Belum Lunas   [X] Lunas':'[X] Belum Lunas   [ ] Lunas')+LF;
+  out+='Status Pesanan: '+rawbtSafeText(t.status)+LF;
+  line();center();out+='Terima kasih\nOCTARI LAUNDRY\n\n\n';
+  out+=GS+'V'+'\x00';
+  try{
+    const bytes=btoa(unescape(encodeURIComponent(out)));
+    const intent='intent:base64,'+bytes+'#Intent;scheme=rawbt;package=ru.a402d.rawbtprinter;end;';
+    window.location.href=intent;
+  }catch(e){
+    alert('Tidak dapat mengirim nota ke RawBT. Pastikan aplikasi RawBT terpasang dan coba lagi.');
+    console.error(e);
+  }
+}
 function printReceipt(t){
+  if(/Android/i.test(navigator.userAgent)){
+    if(!confirm('Kirim nota '+receiptNo(t)+' ke printer EcoPrint melalui RawBT?'))return;
+    printReceiptRawBT(t);
+    return;
+  }
   let w=open('','_blank','width=420,height=700');
   if(!w)return alert('Izinkan pop-up browser untuk mencetak nota.');
   let note=t.note||'',due=t.due_date||'',logoUrl=new URL('logo-octari.png',location.href).href;
-  w.document.write(`<html><head><title>${receiptNo(t)}</title><style>
+  w.document.write(`<html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>${receiptNo(t)}</title><style>
   body{font-family:Arial,sans-serif;width:58mm;max-width:58mm;margin:auto;padding:3mm;color:#111;font-size:12px}
   h2{text-align:center;margin:4px 0;color:#0878d1}.center{text-align:center}
   .line{border-top:1px dashed #111;margin:10px 0}.row{display:flex;justify-content:space-between;gap:10px;margin:6px 0}
   .total{font-size:17px;font-weight:800}small{color:#555}.payment-check{font-size:12px;line-height:1.8;font-weight:700}.customer-name-label{text-align:center;font-size:10px;font-weight:700;letter-spacing:.5px;margin-top:2px}.customer-name{font-size:23px;line-height:1.15;font-weight:900;text-align:center;overflow-wrap:anywhere;word-break:break-word;margin:4px 0 8px}
-.chart-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.chart-card{background:#fff;border:1px solid var(--line);border-radius:13px;padding:14px;margin-bottom:10px;min-width:0}.chart-card h3{margin:0 0 5px}.chart-bars{display:flex;align-items:flex-end;gap:10px;height:180px;padding:15px 5px 0;border-bottom:1px solid #dce9f1}.chart-col{flex:1;min-width:0;display:flex;align-items:center;justify-content:flex-end;flex-direction:column;height:100%;gap:5px}.bar-pair{height:145px;display:flex;align-items:flex-end;justify-content:center;gap:4px;width:100%}.bar{width:min(28px,42%);min-height:2px;border-radius:5px 5px 0 0}.bar.income{background:#1688df}.bar.expense{background:#f09a35}.bar.profit{background:#14a878}.chart-label{font-size:10px;color:var(--muted);white-space:nowrap}.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:11px;color:var(--muted);margin-top:9px}.legend i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:4px}.category-row{display:grid;grid-template-columns:minmax(90px,1fr) 2fr auto;gap:8px;align-items:center;margin:12px 0;font-size:12px}.track{height:11px;background:#edf4f8;border-radius:20px;overflow:hidden}.track span{display:block;height:100%;background:#ef9b35;border-radius:20px}.profit-chart .bar{background:#14a878}.chart-note{font-size:11px;color:var(--muted);margin-top:8px}.table-wrap{overflow-x:auto}@media(max-width:700px){.chart-grid{grid-template-columns:1fr}.chart-bars{height:165px}.category-row{grid-template-columns:90px 1fr auto}}
 </style></head><body>
   <div class="center"><img src="${logoUrl}" style="width:34mm;height:auto;max-height:20mm;object-fit:contain"><h2>OCTARI LAUNDRY</h2>Solusi Tepat Bagi Yang Tak Sempat<br>Jl Pacar Kembang 5 No 58A<br><b>NOTA LAUNDRY</b></div><div class="line"></div>
   <div class="customer-name-label">NAMA PELANGGAN</div><div class="customer-name">${esc(t.customer_name)}</div><div class="line"></div>
