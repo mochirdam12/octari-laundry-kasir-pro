@@ -149,10 +149,10 @@ function printReceiptRawBT(t){
   out+=GS+'V'+'\x00';
   try{
     const bytes=btoa(unescape(encodeURIComponent(out)));
-    const intent='intent:base64,'+bytes+'#Intent;scheme=rawbt;package=ru.a402d.rawbtprinter;end;';
+    const intent='intent:base64,'+bytes+'#Intent;scheme=rawbt;package=com.jari.jaribtprinter;end;';
     window.location.href=intent;
   }catch(e){
-    alert('Tidak dapat mengirim nota ke RawBT. Pastikan aplikasi RawBT terpasang dan coba lagi.');
+    alert('Tidak dapat mengirim nota ke RawBT. Pastikan JariPrint terpasang, printer default sudah tersimpan, lalu coba lagi.');
     console.error(e);
   }
 }
