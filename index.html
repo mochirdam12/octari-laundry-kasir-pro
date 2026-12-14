@@ -82,7 +82,7 @@ async function saveTx(sendWhatsApp=false){
   if(result.error)return alert(showErr(result.error));
 
   let tx=result.data;
-  if(sendWhatsApp){alert('Transaksi tersimpan online.');waReceipt(tx);}else printReceipt(tx);
+  if(sendWhatsApp){waReceipt(tx);}else{printReceipt(tx);}
   resetKasir();
   await loadAll();
 }
