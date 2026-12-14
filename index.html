@@ -122,7 +122,8 @@ function printReceiptRawBT(t){
   const money=n=>rawbtSafeText(rup(n)).replace(/\s+/g,' ');
   const name=rawbtWrap(String(t.customer_name||'-').toUpperCase(),16);
   center();
-  try{out+=atob(OCTARI_RECEIPT_LOGO_B64)+'\n';}catch(e){}
+  const logoMarker='\u0001OCTARI_LOGO_BINARY\u0001';
+  out+=logoMarker+'\n';
   boldOn();out+='OCTARI LAUNDRY\n';boldOff();
   out+='Jl Pacar Kembang 5 No 58A\n';
   boldOn();out+='NOTA LAUNDRY\n';boldOff();line();
@@ -148,7 +149,23 @@ function printReceiptRawBT(t){
   line();center();out+='Terima kasih\nOCTARI LAUNDRY\n\n\n';
   out+=GS+'V'+'\x00';
   try{
-    const bytes=btoa(unescape(encodeURIComponent(out)));
+    // Gabungkan teks UTF-8 dan data raster ESC/POS sebagai byte mentah.
+    // Jangan meng-UTF8-kan byte logo: itu membuat gambar dan teks nota rusak.
+    const encoder=new TextEncoder();
+    const logoBytes=Uint8Array.from(atob(OCTARI_RECEIPT_LOGO_B64),c=>c.charCodeAt(0));
+    const parts=out.split(logoMarker);
+    const chunks=[];
+    for(let i=0;i<parts.length;i++){
+      if(parts[i])chunks.push(encoder.encode(parts[i]));
+      if(i<parts.length-1)chunks.push(logoBytes);
+    }
+    const totalLength=chunks.reduce((n,a)=>n+a.length,0);
+    const payload=new Uint8Array(totalLength);
+    let offset=0;
+    for(const chunk of chunks){payload.set(chunk,offset);offset+=chunk.length;}
+    let binary='';
+    for(let i=0;i<payload.length;i+=0x8000){binary+=String.fromCharCode(...payload.subarray(i,Math.min(i+0x8000,payload.length)));}
+    const bytes=btoa(binary);
     const intent='intent:base64,'+bytes+'#Intent;scheme=rawbt;package=ru.a402d.rawbtprinter;end;';
     window.location.href=intent;
   }catch(e){
